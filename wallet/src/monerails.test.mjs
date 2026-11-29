@@ -14,6 +14,13 @@ async function call(handler, body, authorization='Bearer '+token) {
   return {status:response.statusCode,result};
 }
 describe('Monerails test card boundary',()=>{
+  it('requires operator authorization before exposing onboarding state',async()=>{
+    const fetcher = vi.fn();
+    const handler = createMonerailsHandler({env,fetcher});
+    expect((await call(handler,{action:'connect'},'Bearer wrong')).status).toBe(401);
+    expect(await call(handler,{action:'connect'})).toEqual({status:200,result:{holderConfigured:true}});
+    expect(fetcher).not.toHaveBeenCalled();
+  });
   it('creates a test holder before an ID is configured and returns no identity fields',async()=>{
     const fetcher = vi.fn(async()=>Response.json({id:holder,livemode:false,first_name:'Synthetic',verification:{status:'pending'}},{status:201}));
     const result = await call(createMonerailsHandler({env:{...env,MONERAILS_CARDHOLDER_ID:undefined},fetcher}),{

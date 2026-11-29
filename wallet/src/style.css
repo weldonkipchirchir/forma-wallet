@@ -314,3 +314,11 @@ form input[aria-invalid=true]{border-color:var(--form-error-ink)!important}
 @media(max-width:650px){.sol-account-card{grid-template-columns:1fr;padding:22px 18px!important;gap:12px}.sol-account-card>.native-usd{grid-column:1;grid-row:auto;text-align:left;font-size:20px}.sol-account-card>h2{font-size:30px}.sol-account-card>.multi-address{font-size:11px}.portfolio-hero-actions{grid-template-columns:1fr 1fr}.portfolio-hero-actions>button:first-child{grid-column:1/-1}.holdings-shell{padding:20px 16px!important}.chain-history-row{align-items:flex-start;gap:12px;flex-wrap:wrap}.chain-history-row>.history-value{margin-left:48px;align-items:start;justify-items:start;min-width:0}.chain-history-row>.history-identity{flex-basis:calc(100% - 52px)}.chain-history-row .history-value .status-chip{font-size:10px}.chain-history-row .history-identity code{display:block}#app .portfolio-hero-total .price-unavailable{font-size:21px;max-width:none}}
 
 .trade-mode{display:flex;gap:8px;margin:0 0 20px;flex-wrap:wrap}.trade-mode button{min-height:36px;padding:8px 16px}.service-state{padding:12px 14px;border:1px solid var(--ui-border);border-radius:12px;background:var(--ui-soft);font-size:13px;line-height:1.6}.trade-ticket form{display:grid;gap:16px}.trade-ticket form label{display:grid;gap:8px}.swap-divider{display:block;text-align:center;font-size:24px}.swap-review code{overflow-wrap:anywhere}
+.monerails-panel form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px 18px;margin:16px 0}
+.monerails-panel form label{display:grid;gap:6px;min-width:0}
+.monerails-panel form>button,.monerails-panel form>p,.monerails-panel form>.check{grid-column:1/-1}
+.monerails-panel form[data-connect]{max-width:500px;grid-template-columns:minmax(0,1fr)}
+.monerails-panel details{border:1px solid var(--ui-border);border-radius:14px;padding:16px;margin:14px 0}
+.monerails-panel summary{cursor:pointer;font-weight:650}
+.monerails-panel [data-status]:empty{display:none}
+@media(max-width:650px){.monerails-panel form{grid-template-columns:minmax(0,1fr)}}

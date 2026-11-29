@@ -575,11 +575,31 @@ function render() {
     const panel = document.getElementById('demo-cards-panel')!;
     const issuerPanel = document.createElement('div');
     const demoPanel = document.createElement('div');
-    panel.append(issuerPanel, demoPanel);
+    const modes = document.createElement('div');
+    modes.className = 'trade-mode';
+    const issuerButton = document.createElement('button');
+    const demoButton = document.createElement('button');
+    issuerButton.textContent = 'Monerails test cards';
+    demoButton.textContent = 'Card simulator';
+    issuerButton.type = demoButton.type = 'button';
+    modes.append(issuerButton, demoButton);
+    panel.append(modes, issuerPanel, demoPanel);
     const current = () => active === wallet && generation === version;
-    const disposeIssuer = mountMonerails(issuerPanel, current);
-    const disposeDemo = mountDemoCards(demoPanel, wallet.address, current);
-    disposeCards = () => { disposeIssuer(); disposeDemo(); };
+    let disposeMode: (()=>void)|undefined;
+    const showCards = (demo:boolean) => {
+      disposeMode?.();
+      issuerPanel.hidden = demo;
+      demoPanel.hidden = !demo;
+      issuerButton.className = demo ? 'quiet' : 'primary';
+      demoButton.className = demo ? 'primary' : 'quiet';
+      issuerButton.setAttribute('aria-pressed',String(!demo));
+      demoButton.setAttribute('aria-pressed',String(demo));
+      disposeMode = demo ? mountDemoCards(demoPanel, wallet.address, current) : mountMonerails(issuerPanel,current);
+    };
+    issuerButton.onclick = () => { if (issuerPanel.hidden) showCards(false); };
+    demoButton.onclick = () => { if (demoPanel.hidden) showCards(true); };
+    showCards(false);
+    disposeCards = () => disposeMode?.();
   }
   bind();
   if(active&&pendingSeed?.address===active.address)disposeSeed=mountSeedBackup(root,pendingSeed.phrase,()=>{pendingSeed=undefined;notice='Recovery phrase confirmed. Keep your offline copy safe and save an encrypted backup too.';render();});

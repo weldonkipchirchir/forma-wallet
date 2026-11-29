@@ -52,6 +52,7 @@ export function createMonerailsHandler({env = process.env, fetcher = fetch} = {}
       const raw = typeof req.body === 'string' ? req.body : JSON.stringify(req.body);
       if (!raw || Buffer.byteLength(raw) > 4_000_000) return send(400, {error:'Request exceeds the upload limit'});
       const {action,id,amount,operationId,cursor,identity} = JSON.parse(raw);
+      if (action === 'connect') return send(200,{holderConfigured:uuid(holder)});
       if (action === 'create-holder' || action === 'verify-holder') {
         if (!uuid(operationId) || !identity || typeof identity !== 'object') return send(400,{error:'Invalid identity request'});
         const create = action === 'create-holder';

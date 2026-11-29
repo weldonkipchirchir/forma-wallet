@@ -7,11 +7,13 @@ export function mountMonerails(host:HTMLElement, current:()=>boolean) {
   const abort = new AbortController();
   let token = '', busy = false, cursor: string|undefined;
   let uncertain: Record<string,unknown>|undefined, submittedAt = 0;
-  host.innerHTML = `<section class="card holdings-shell"><h2>Monerails test cards</h2>
-    <p>Enter synthetic identity information and test document photos. Monerails receives the details for verification.</p>
-    <form data-connect><label>Operator token<input name="token" type="password" autocomplete="off" required></label><button class="quiet">Connect</button></form>
+  host.innerHTML = `<section class="card holdings-shell monerails-panel"><h2>Monerails test cards</h2>
+    <p>Complete identity verification to issue and manage a virtual test card.</p>
+    <form data-connect><label>Cards access code<input name="token" type="password" autocomplete="off" required aria-describedby="cards-access-help"></label><button class="primary">Unlock cards</button></form>
+    <p id="cards-access-help" class="hint">Use the access code you set as MONERAILS_OPERATOR_TOKEN in Vercel.</p>
+    <p data-status role="status"></p>
     <div data-onboarding hidden>
-      <details><summary>Create a test cardholder</summary><form data-create autocomplete="off">
+      <details data-profile open hidden><summary>Set up your test card profile</summary><form data-create autocomplete="off">
         ${identityField('first_name','Legal first name')}${identityField('last_name','Legal last name')}
         ${identityField('email','Email','email')}${identityField('phone','International phone number','tel')}
         ${identityField('country','Country code (for example KE)')}${identityField('birth_date','Date of birth','date')}
@@ -21,14 +23,14 @@ export function mountMonerails(host:HTMLElement, current:()=>boolean) {
         <p>JPEG or PNG, at least 600 × 400 pixels. Combined photos must be under 2.9 MB.</p>
         <button class="primary">Create test cardholder</button>
       </form></details>
-      <details><summary>Verify the configured test cardholder</summary><form data-verify autocomplete="off">
+      <details data-verification open hidden><summary>Verify your identity</summary><form data-verify autocomplete="off">
         ${identityField('id_number','Document number')}${identityField('birth_date','Date of birth','date',false)}
         ${identityField('place_of_birth','Place of birth','text',false)}
         ${identityField('line1','Home address')}${identityField('line2','Address line 2','text',false)}
         ${identityField('city','City')}${identityField('state','County, region or state')}${identityField('postal_code','Postal code','text',false)}
         <button class="primary">Submit test verification</button>
       </form></details>
-      <button type="button" class="quiet" data-holder-status>Check verification status</button>
+      <button type="button" class="quiet" data-holder-status hidden>Refresh verification</button>
     </div>
     <div data-workspace hidden>
       <form data-operation>
@@ -42,7 +44,7 @@ export function mountMonerails(host:HTMLElement, current:()=>boolean) {
       <button type="button" class="quiet" data-next hidden>Next page</button>
       <button type="button" class="quiet" data-retry hidden>Retry same request</button>
       <ul data-cards></ul>
-    </div><p data-status role="status"></p></section>`;
+    </div></section>`;
   const get = <T extends HTMLElement>(selector:string) => host.querySelector<T>(selector)!;
   const status = (message:string) => { if (current() && !abort.signal.aborted) get('[data-status]').textContent = message; };
   async function request(body: Record<string,unknown>) {
@@ -79,6 +81,15 @@ export function mountMonerails(host:HTMLElement, current:()=>boolean) {
     get('[data-next]').hidden = !cursor;
     get('[data-workspace]').hidden = false;
   }
+  async function refreshEligibility() {
+    const holder = await request({action:'holder-status'});
+    if (!current() || abort.signal.aborted) return;
+    get('[data-verification]').hidden = !['pending','rejected'].includes(holder.verification);
+    if (holder.verification === 'verified') await list();
+    else get('[data-workspace]').hidden = true;
+    status(holder.verification === 'verified' ? 'Identity verified. Your test cards are ready to manage.' :
+      `Identity status · ${holder.verification.replace('_',' ')}`);
+  }
   async function mutate(body: Record<string,unknown>) {
     if (!uncertain) submittedAt = Date.now();
     if (Date.now() - submittedAt >= 23 * 60 * 60 * 1000) {
@@ -101,8 +112,18 @@ export function mountMonerails(host:HTMLElement, current:()=>boolean) {
     token = input.value;
     input.value = '';
     get('[data-workspace]').hidden = true;
-    get('[data-onboarding]').hidden = false;
-    void run(async()=>{await list();status('Connected to Monerails test mode.');});
+    get('[data-onboarding]').hidden = true;
+    void run(async()=>{
+      const result = await request({action:'connect'});
+      if (!current() || abort.signal.aborted) return;
+      get('[data-onboarding]').hidden = false;
+      get('[data-profile]').hidden = result.holderConfigured;
+      get('[data-holder-status]').hidden = !result.holderConfigured;
+      get('[data-connect]').hidden = true;
+      get('#cards-access-help').hidden = true;
+      if (result.holderConfigured) await refreshEligibility();
+      else status('Create your profile with synthetic details and test photos.');
+    });
   };
   const photo = (file:File) => new Promise<string>((resolve,reject)=>{
     const reader = new FileReader();
@@ -137,6 +158,7 @@ export function mountMonerails(host:HTMLElement, current:()=>boolean) {
         if (!current() || abort.signal.aborted) return;
         const result = await request({action:create?'create-holder':'verify-holder',operationId:crypto.randomUUID(),identity});
         form.reset();
+        if (!create && result.verification === 'in_review') get('[data-verification]').hidden = true;
         status(create ? `Created test cardholder ${result.id}. Set MONERAILS_CARDHOLDER_ID to this ID and redeploy before verifying.`
           : `Verification status · ${result.verification}. Check again after the issuer reviews it.`);
       });
@@ -144,10 +166,7 @@ export function mountMonerails(host:HTMLElement, current:()=>boolean) {
   }
   bindIdentity('[data-create]',true);
   bindIdentity('[data-verify]',false);
-  get('[data-holder-status]').onclick = ()=>void run(async()=>{
-    const result = await request({action:'holder-status'});
-    status(`Verification status · ${result.verification}`);
-  });
+  get('[data-holder-status]').onclick = ()=>void run(refreshEligibility);
   get<HTMLFormElement>('[data-operation]').onsubmit = event => {
     event.preventDefault();
     if (uncertain) { status('Resolve the previous request using the same request ID before submitting another action.'); return; }
