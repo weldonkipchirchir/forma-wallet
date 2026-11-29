@@ -14,6 +14,7 @@ import { isAdditionalEvm } from './evm-networks';
 import { mountNetworkManager } from './network-manager';
 import { preferredNetworks } from './network-preferences';
 import { mountDemoCards } from './demo-cards-ui';
+import { mountMonerails } from './monerails-ui';
 import { installSelectPickers } from './select-picker';
 import { preserveImportedWallet, savedWalletLabel, saveWalletCopy } from './wallet-migration';
 import { ledgerMarkup, mountLedger } from './ledger';
@@ -571,7 +572,14 @@ function render() {
   }
   if (active && view === 'cards') {
     const wallet = active, version = generation;
-    disposeCards = mountDemoCards(document.getElementById('demo-cards-panel')!, wallet.address, () => active === wallet && generation === version);
+    const panel = document.getElementById('demo-cards-panel')!;
+    const issuerPanel = document.createElement('div');
+    const demoPanel = document.createElement('div');
+    panel.append(issuerPanel, demoPanel);
+    const current = () => active === wallet && generation === version;
+    const disposeIssuer = mountMonerails(issuerPanel, current);
+    const disposeDemo = mountDemoCards(demoPanel, wallet.address, current);
+    disposeCards = () => { disposeIssuer(); disposeDemo(); };
   }
   bind();
   if(active&&pendingSeed?.address===active.address)disposeSeed=mountSeedBackup(root,pendingSeed.phrase,()=>{pendingSeed=undefined;notice='Recovery phrase confirmed. Keep your offline copy safe and save an encrypted backup too.';render();});
