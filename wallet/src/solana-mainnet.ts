@@ -82,16 +82,38 @@ export function createMainnetApi(signal?: AbortSignal,connection:SolanaMainnetCo
     if (!result || !Object.prototype.hasOwnProperty.call(result,'value')) throw new Error('Invalid token account response.');
     return { address, exists: result.value !== null, amount: result.value === null ? 0n : accountAmount(result.value,owner,mint) };
   }
+  let owned: {owner:string;when:number;rows:any[]}|undefined;
+  let ownedPending:{owner:string;read:Promise<any[]>}|undefined;
+  async function ownedAccounts(owner:string,force=false):Promise<any[]>{
+    owner=new PublicKey(owner).toBase58();
+    if(!force&&owned?.owner===owner&&Date.now()>=owned.when&&Date.now()-owned.when<10000)return owned.rows;
+    if(!force&&ownedPending?.owner===owner)return ownedPending.read;
+    owned=undefined;
+    const read=(async()=>{
+      const result=await rpc('getTokenAccountsByOwner',[owner,{programId:TOKEN_PROGRAM.toBase58()},{encoding:'jsonParsed',commitment:'confirmed'}]);
+      if(!Array.isArray(result?.value)||result.value.length>1000)throw Error('Unsupported token-account snapshot.');
+      const seen=new Set<string>();
+      for(const row of result.value){if(typeof row?.pubkey!=='string')throw Error('Invalid token-account identity.');const key=new PublicKey(row.pubkey).toBase58(),info=row?.account?.data?.parsed?.info;
+        if(seen.has(key))throw Error('Duplicate token account.');seen.add(key);
+        if(row.account?.owner!==TOKEN_PROGRAM.toBase58()||row.account.data?.parsed?.type!=='account'||info?.owner!==owner||!['initialized','frozen'].includes(info?.state)||typeof info?.tokenAmount?.amount!=='string'||!/^\d{1,20}$/.test(info.tokenAmount.amount)||BigInt(info.tokenAmount.amount)>0xffffffffffffffffn||!Number.isInteger(info.tokenAmount.decimals)||info.tokenAmount.decimals<0||info.tokenAmount.decimals>18)throw Error('Invalid owned token-account snapshot.');
+        if(typeof info.mint!=='string')throw Error('Invalid token mint identity.');new PublicKey(info.mint);
+      }
+      owned={owner,when:Date.now(),rows:result.value};return result.value;
+    })();
+    ownedPending={owner,read};try{return await read;}finally{if(ownedPending?.read===read)ownedPending=undefined;}
+  }
   async function discover(owner: string) {
     await identity();
-    const result = await rpc('getTokenAccountsByOwner',[owner,{programId:TOKEN_PROGRAM.toBase58()},{encoding:'jsonParsed',commitment:'confirmed'}]);
-    if (!Array.isArray(result?.value) || result.value.length > 1000) throw new Error('Token discovery response exceeds supported limits. Import a mint manually.');
-    const found=result.value.filter((row: any) => row?.account?.owner === TOKEN_PROGRAM.toBase58() && row.account.data?.parsed?.info?.owner === owner && /^\d{1,20}$/.test(row.account.data.parsed.info.tokenAmount?.amount) && BigInt(row.account.data.parsed.info.tokenAmount.amount)>0n).map((row:any)=>new PublicKey(row.account.data.parsed.info.mint).toBase58());
+    const rows=await ownedAccounts(owner,true);
+    const found=rows.filter(row=>BigInt(row.account.data.parsed.info.tokenAmount.amount)>0n).map(row=>new PublicKey(row.account.data.parsed.info.mint).toBase58());
     return [...new Set<string>(found)].slice(0,250);
   }
   async function heldBalance(owner:string,mint:SplMint){
     new PublicKey(owner);
-    const result=await rpc('getTokenAccountsByOwner',[owner,{mint:mint.mint},{encoding:'jsonParsed',commitment:'confirmed'}]);
+    let result:any;
+    if(owned?.owner===owner&&Date.now()>=owned.when&&Date.now()-owned.when<10000)result={value:owned.rows.filter(row=>row.account.data.parsed.info.mint===mint.mint)};
+    else{try{result=await rpc('getTokenAccountsByOwner',[owner,{mint:mint.mint},{encoding:'jsonParsed',commitment:'confirmed'}]);}
+      catch(error){if(signal?.aborted)throw error;const rows=await ownedAccounts(owner);result={value:rows.filter(row=>row.account.data.parsed.info.mint===mint.mint)};}}
     if(!Array.isArray(result?.value)||result.value.length>1000)throw new Error('Unsupported token-account response.');
     const seen=new Set<string>();let total=0n;
     for(const row of result.value){const address=new PublicKey(row.pubkey).toBase58();if(seen.has(address))throw new Error('Duplicate token account.');seen.add(address);total+=accountAmount(row.account,owner,mint);if(total>0xffffffffffffffffn)throw new Error('Token balance exceeds supported range.');}
